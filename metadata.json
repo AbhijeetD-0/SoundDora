@@ -1,0 +1,6 @@
+{
+  "name": "Soundora - Intelligent Music Streaming",
+  "description": "Production-grade Music Streaming Web Application powered by intelligent YouTube Music recommendations, mood-locking, audio streaming, synced lyrics, voice search, and dynamic queue.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

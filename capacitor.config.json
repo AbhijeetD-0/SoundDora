@@ -1,0 +1,19 @@
+{
+  "appId": "com.soundora.music",
+  "appName": "Soundora",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  },
+  "plugins": {
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#121212"
+    }
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

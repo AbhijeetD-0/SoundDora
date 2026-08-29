@@ -1,0 +1,79 @@
+@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700;900&display=swap');
+@import "tailwindcss";
+
+@layer base {
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+  
+  body {
+    font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: #030303;
+    color: #FFFFFF;
+    user-select: none;
+    -webkit-user-select: none;
+    overflow-x: hidden;
+  }
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track {
+  background: #030303;
+}
+::-webkit-scrollbar-thumb {
+  background: #212121;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #FF0000;
+}
+
+/* Range input styling for Seekbars & Equalizer sliders */
+input[type="range"] {
+  accent-color: #FF0000;
+}
+
+/* YouTube Music Tokens */
+:root {
+  --yt-spec-brand-background-solid: #030303;
+  --yt-spec-general-background-a: #121212;
+  --yt-spec-general-background-b: #212121;
+  --yt-spec-general-background-c: #282828;
+  --yt-spec-text-primary: #FFFFFF;
+  --yt-spec-text-secondary: #AAAAAA;
+  --yt-spec-red: #FF0000;
+}
+
+.yt-glass {
+  background: rgba(18, 18, 18, 0.85);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}
+
+.yt-card-hover {
+  transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), background-color 0.2s ease;
+}
+
+.yt-card-hover:hover {
+  transform: translateY(-2px);
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.yt-pill-active {
+  background-color: #FFFFFF !important;
+  color: #030303 !important;
+  font-weight: 500;
+}
+
+.yt-pill-inactive {
+  background-color: rgba(255, 255, 255, 0.1);
+  color: #FFFFFF;
+}
+
+.yt-pill-inactive:hover {
+  background-color: rgba(255, 255, 255, 0.2);
+}
