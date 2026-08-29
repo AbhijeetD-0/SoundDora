@@ -5,8 +5,12 @@
 
 import React from 'react';
 import SoundoraApp from './SoundoraApp';
+import ErrorBoundary from './components/ErrorBoundary';
 
 export default function App() {
-  return <SoundoraApp />;
+  return (
+    <ErrorBoundary>
+      <SoundoraApp />
+    </ErrorBoundary>
+  );
 }
-

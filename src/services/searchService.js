@@ -3,6 +3,8 @@
  * Directly interfaces with the live YouTube Music regional database
  */
 
+import { getApiUrl } from './apiConfig';
+
 export const searchService = {
   /**
    * Performs live search for songs, albums, artists, or playlists
@@ -14,7 +16,9 @@ export const searchService = {
     }
 
     try {
-      const res = await fetch(`/api/search?q=${encodeURIComponent(trimmed)}&filter=${encodeURIComponent(filter)}`);
+      const res = await fetch(
+        getApiUrl(`/api/search?q=${encodeURIComponent(trimmed)}&filter=${encodeURIComponent(filter)}`)
+      );
       if (!res.ok) {
         throw new Error(`Search request failed with status ${res.status}`);
       }
@@ -38,7 +42,7 @@ export const searchService = {
     if (!trimmed) return [];
 
     try {
-      const res = await fetch(`/api/search?q=${encodeURIComponent(trimmed)}`);
+      const res = await fetch(getApiUrl(`/api/search?q=${encodeURIComponent(trimmed)}`));
       if (res.ok) {
         const data = await res.json();
         return data.suggestions || [
@@ -63,7 +67,7 @@ export const searchService = {
       let url = `/api/radio/${encodeURIComponent(videoId)}?moodLock=${moodLock}&targetMood=${encodeURIComponent(targetMood || '')}`;
       if (title) url += `&title=${encodeURIComponent(title)}`;
       if (artist) url += `&artist=${encodeURIComponent(artist)}`;
-      const res = await fetch(url);
+      const res = await fetch(getApiUrl(url));
       if (res.ok) {
         return await res.json();
       }

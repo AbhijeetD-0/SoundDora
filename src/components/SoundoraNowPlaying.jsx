@@ -63,17 +63,18 @@ export const SoundoraNowPlaying = ({
   const [showLyricsOverlay, setShowLyricsOverlay] = useState(false);
   const [isDisliked, setIsDisliked] = useState(false);
   const [queueFilter, setQueueFilter] = useState('all'); // 'all' | 'familiar' | 'popular' | 'discover' | 'deep_cuts'
-  const [savedMixToast, setSavedMixToast] = useState(false);
+  const [toastMessage, setToastMessage] = useState('');
 
-  // Drag handling for bottom sheet
-  const touchStartY = useRef(0);
-  const touchDeltaY = useRef(0);
+  const showToast = (msg) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(''), 2500);
+  };
 
-  const isLiked = currentTrack ? likedTrackIds.has(currentTrack.videoId || currentTrack.id) : false;
+  const isLiked = currentTrack ? likedTrackIds.has(currentTrack?.videoId || currentTrack?.id) : false;
 
   // Infinite queue trigger: when queue drops to <= 3 tracks, automatically trigger auto-fetch
   useEffect(() => {
-    if (queue.length <= 3 && onFetchMoreQueue && currentTrack) {
+    if (Array.isArray(queue) && queue.length <= 3 && onFetchMoreQueue && currentTrack) {
       onFetchMoreQueue();
     }
   }, [queue.length, currentTrack, onFetchMoreQueue]);
@@ -95,25 +96,27 @@ export const SoundoraNowPlaying = ({
   };
 
   const handleSaveMix = () => {
-    setSavedMixToast(true);
-    setTimeout(() => setSavedMixToast(false), 2000);
+    showToast('Saved mix to your Soundora Library');
   };
 
   const handleShare = () => {
-    if (navigator.share && currentTrack) {
+    if (typeof navigator !== 'undefined' && navigator.share && currentTrack) {
       navigator.share({
-        title: currentTrack.title,
-        text: `Listen to ${currentTrack.title} by ${currentTrack.artist} on Soundora`,
+        title: currentTrack?.title || 'Soundora Music',
+        text: `Listen to ${currentTrack?.title || 'Song'} by ${currentTrack?.artist || 'Artist'} on Soundora`,
         url: window.location.href,
       }).catch(() => {});
+    } else if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(window.location.href).catch(() => {});
+      showToast('Track link copied to clipboard');
     } else {
-      navigator.clipboard?.writeText?.(window.location.href);
-      alert('Track link copied to clipboard!');
+      showToast('Share link ready');
     }
   };
 
   // Filtered queue based on chips: [ All | Familiar | Popular | Discover | Deep cuts ]
-  const filteredQueue = queue.filter((item, idx) => {
+  const safeQueue = Array.isArray(queue) ? queue : [];
+  const filteredQueue = safeQueue.filter((item, idx) => {
     if (queueFilter === 'familiar') return idx % 2 === 0;
     if (queueFilter === 'popular') return idx < 8;
     if (queueFilter === 'discover') return idx >= 4;
@@ -133,7 +136,7 @@ export const SoundoraNowPlaying = ({
         <div
           className="absolute inset-0 bg-cover bg-center filter blur-3xl opacity-30 scale-125 pointer-events-none transition-all duration-700"
           style={{
-            backgroundImage: `url(${currentTrack.thumbnailLarge || currentTrack.thumbnail})`,
+            backgroundImage: `url(${currentTrack?.thumbnailLarge || currentTrack?.thumbnail || ''})`,
           }}
         />
       )}
@@ -181,14 +184,14 @@ export const SoundoraNowPlaying = ({
         {/* Right Actions: Cast & 3-dot Menu */}
         <div className="flex items-center gap-1">
           <button
-            onClick={() => alert('Cast device connected.')}
+            onClick={() => showToast('Cast is ready to connect with nearby speakers.')}
             className="p-2 text-white/90 hover:text-white rounded-full hover:bg-white/10 transition-colors"
             title="Cast to Device"
           >
             <Cast className="h-5 w-5" />
           </button>
           <button
-            onClick={() => alert(`Song: ${currentTrack?.title}\nArtist: ${currentTrack?.artist}\nEngine: Soundora High-Fidelity Audio`)}
+            onClick={() => showToast(`${currentTrack?.title || 'Song'} &bull; ${currentTrack?.artist || 'Soundora'}`)}
             className="p-2 text-white/90 hover:text-white rounded-full hover:bg-white/10 transition-colors"
             title="More Options"
           >
@@ -205,7 +208,11 @@ export const SoundoraNowPlaying = ({
         <div className="flex-1 flex items-center justify-center py-2 sm:py-4">
           <div className="relative aspect-square w-full max-w-[310px] sm:max-w-[340px] rounded-[24px] overflow-hidden shadow-2xl shadow-black/90 border border-white/10 group">
             <img
-              src={currentTrack?.thumbnailLarge || currentTrack?.thumbnail || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&q=80'}
+              src={
+                currentTrack?.thumbnailLarge ||
+                currentTrack?.thumbnail ||
+                'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&q=80'
+              }
               alt={currentTrack?.title || 'Playing track'}
               className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
             />
@@ -243,7 +250,10 @@ export const SoundoraNowPlaying = ({
             </button>
             <div className="h-3.5 w-[1px] bg-white/15 mx-0.5" />
             <button
-              onClick={() => setIsDisliked(!isDisliked)}
+              onClick={() => {
+                setIsDisliked(!isDisliked);
+                showToast(isDisliked ? 'Removed dislike' : 'Got it, we will tune recommendations');
+              }}
               className={`p-1.5 text-xs font-semibold rounded-full transition-colors ${
                 isDisliked ? 'text-white/40' : 'text-white/90 hover:text-white'
               }`}
@@ -405,7 +415,7 @@ export const SoundoraNowPlaying = ({
                 <Disc3 className="h-8 w-8 text-[#FF0000] animate-spin" />
                 <span>Loading synced lyrics...</span>
               </div>
-            ) : lyrics.lines && lyrics.lines.length > 0 ? (
+            ) : lyrics?.lines && lyrics.lines.length > 0 ? (
               lyrics.lines.map((line, idx) => {
                 const isActive =
                   currentTime >= line.startTime &&
@@ -415,7 +425,7 @@ export const SoundoraNowPlaying = ({
                     key={idx}
                     className={`text-lg sm:text-xl font-bold transition-all duration-300 ${
                       isActive
-                        ? 'text-white scale-105 soundora-glow'
+                        ? 'text-white scale-105 font-extrabold'
                         : 'text-white/40 hover:text-white/70'
                     }`}
                   >
@@ -423,7 +433,7 @@ export const SoundoraNowPlaying = ({
                   </p>
                 );
               })
-            ) : lyrics.plainText ? (
+            ) : lyrics?.plainText ? (
               <p className="text-base text-white/80 whitespace-pre-line leading-relaxed">
                 {lyrics.plainText}
               </p>
@@ -438,7 +448,7 @@ export const SoundoraNowPlaying = ({
       )}
 
       {/* ======================================================== */}
-      {/* 8. SLIDING UP-NEXT DRAWER (BOTTOM SHEET - SCREENSHOT 4 REPLICA) */}
+      {/* 8. SLIDING UP-NEXT DRAWER (BOTTOM SHEET) */}
       {/* ======================================================== */}
       <div
         className={`fixed inset-x-0 bottom-0 z-40 bg-[#161616] border-t border-white/10 rounded-t-3xl shadow-2xl flex flex-col transition-transform duration-300 ease-out max-w-lg mx-auto ${
@@ -476,7 +486,7 @@ export const SoundoraNowPlaying = ({
           </div>
         </div>
 
-        {/* Clean Text-Only Queue Mood Filter Sub-Chips (No Emojis!) */}
+        {/* Clean Text-Only Queue Mood Filter Sub-Chips */}
         {/* [ All | Familiar | Popular | Discover | Deep cuts ] */}
         <div className="flex items-center gap-2 px-5 py-2.5 overflow-x-auto scrollbar-none border-b border-white/5">
           {[
@@ -514,7 +524,7 @@ export const SoundoraNowPlaying = ({
           ) : (
             filteredQueue.map((track, idx) => (
               <div
-                key={track.videoId || track.id || idx}
+                key={track?.videoId || track?.id || idx}
                 onClick={() => {
                   onPlayFromQueue(track, idx);
                 }}
@@ -523,8 +533,11 @@ export const SoundoraNowPlaying = ({
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="relative h-12 w-12 rounded-lg overflow-hidden flex-shrink-0 bg-[#252525]">
                     <img
-                      src={track.thumbnail}
-                      alt={track.title}
+                      src={
+                        track?.thumbnail ||
+                        'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=200&q=80'
+                      }
+                      alt={track?.title || 'Track'}
                       className="h-full w-full object-cover group-hover:scale-105 transition-transform"
                     />
                     <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
@@ -534,10 +547,10 @@ export const SoundoraNowPlaying = ({
 
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-white group-hover:text-[#FF1744] truncate transition-colors">
-                      {track.title}
+                      {track?.title || 'Song'}
                     </p>
                     <p className="text-xs text-[#AAAAAA] truncate">
-                      {track.artist} &bull; {track.durationFormatted || '3:45'}
+                      {track?.artist || 'Artist'} &bull; {track?.durationFormatted || '3:45'}
                     </p>
                   </div>
                 </div>
@@ -563,10 +576,10 @@ export const SoundoraNowPlaying = ({
       </div>
 
       {/* Toast Notification */}
-      {savedMixToast && (
+      {toastMessage && (
         <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-white text-black px-4 py-2 rounded-full text-xs font-bold shadow-2xl flex items-center gap-2 animate-in fade-in duration-200">
           <Check className="h-4 w-4 text-green-600" />
-          <span>Saved to your library mix!</span>
+          <span>{toastMessage}</span>
         </div>
       )}
     </div>

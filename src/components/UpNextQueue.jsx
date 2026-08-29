@@ -12,6 +12,8 @@ export const UpNextQueue = ({
   onToggleAutoplay,
   moodLock = 'all',
 }) => {
+  const safeQueue = Array.isArray(queue) ? queue : [];
+
   return (
     <div className="flex flex-col h-full space-y-4 text-white">
       {/* Queue Header & Status */}
@@ -21,7 +23,7 @@ export const UpNextQueue = ({
           <div>
             <h3 className="text-sm font-bold tracking-tight">Up Next</h3>
             <p className="text-[11px] text-[#AAAAAA]">
-              {queue.length} track{queue.length !== 1 ? 's' : ''} in queue &bull; Dynamic Radio
+              {safeQueue.length} track{safeQueue.length !== 1 ? 's' : ''} in queue &bull; Dynamic Radio
             </p>
           </div>
         </div>
@@ -41,7 +43,7 @@ export const UpNextQueue = ({
             <span>Autoplay {isAutoplayEnabled ? 'ON' : 'OFF'}</span>
           </button>
 
-          {queue.length > 0 && (
+          {safeQueue.length > 0 && (
             <button
               onClick={onClearQueue}
               className="text-[#AAAAAA] hover:text-[#FF1744] p-1.5 rounded-lg hover:bg-white/5 transition-colors"
@@ -59,8 +61,11 @@ export const UpNextQueue = ({
           <div className="flex items-center gap-3 min-w-0">
             <div className="relative h-12 w-12 rounded-lg overflow-hidden flex-shrink-0 bg-black">
               <img
-                src={currentTrack.thumbnail}
-                alt={currentTrack.title}
+                src={
+                  currentTrack?.thumbnail ||
+                  'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=200&q=80'
+                }
+                alt={currentTrack?.title || 'Current Track'}
                 className="h-full w-full object-cover"
               />
               <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
@@ -79,20 +84,24 @@ export const UpNextQueue = ({
                   </span>
                 )}
               </div>
-              <p className="text-xs font-bold text-white truncate mt-0.5">{currentTrack.title}</p>
-              <p className="text-[11px] text-[#AAAAAA] truncate">{currentTrack.artist}</p>
+              <p className="text-xs font-bold text-white truncate mt-0.5">
+                {currentTrack?.title || 'Unknown Title'}
+              </p>
+              <p className="text-[11px] text-[#AAAAAA] truncate">
+                {currentTrack?.artist || 'Unknown Artist'}
+              </p>
             </div>
           </div>
 
           <div className="flex items-center gap-1 text-[#AAAAAA] text-xs font-mono">
-            <span>{currentTrack.durationFormatted || '3:30'}</span>
+            <span>{currentTrack?.durationFormatted || '3:30'}</span>
           </div>
         </div>
       )}
 
       {/* Queue Items List */}
       <div className="flex-1 overflow-y-auto space-y-1.5 pr-1 max-h-[380px] scrollbar-thin">
-        {queue.length === 0 ? (
+        {safeQueue.length === 0 ? (
           <div className="py-12 text-center text-[#AAAAAA] space-y-2">
             <Disc3 className="h-8 w-8 mx-auto text-[#AAAAAA] animate-spin-slow opacity-60" />
             <p className="text-xs">No upcoming tracks in queue.</p>
@@ -101,10 +110,10 @@ export const UpNextQueue = ({
             </p>
           </div>
         ) : (
-          queue.map((track, idx) => (
+          safeQueue.map((track, idx) => (
             <div
-              key={track.videoId || track.id || idx}
-              onClick={() => onPlayTrack(track, idx)}
+              key={track?.videoId || track?.id || idx}
+              onClick={() => onPlayTrack && onPlayTrack(track, idx)}
               className="group flex items-center justify-between p-2 rounded-xl bg-[#161616] hover:bg-[#222222] border border-white/5 cursor-pointer transition-all"
             >
               <div className="flex items-center gap-3 min-w-0">
@@ -113,8 +122,11 @@ export const UpNextQueue = ({
                 </span>
                 <div className="relative h-11 w-11 rounded-lg overflow-hidden flex-shrink-0 bg-[#242424]">
                   <img
-                    src={track.thumbnail}
-                    alt={track.title}
+                    src={
+                      track?.thumbnail ||
+                      'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=200&q=80'
+                    }
+                    alt={track?.title || 'Queued Track'}
                     className="h-full w-full object-cover group-hover:scale-105 transition-transform"
                   />
                   <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
@@ -124,10 +136,10 @@ export const UpNextQueue = ({
 
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-white group-hover:text-[#FF1744] truncate transition-colors">
-                    {track.title}
+                    {track?.title || 'Song'}
                   </p>
                   <p className="text-[11px] text-[#AAAAAA] truncate">
-                    {track.artist}
+                    {track?.artist || 'Artist'}
                   </p>
                 </div>
               </div>
@@ -137,7 +149,7 @@ export const UpNextQueue = ({
                 onClick={(e) => e.stopPropagation()}
               >
                 <span className="text-[11px] text-[#777777] font-mono hidden sm:inline">
-                  {track.durationFormatted || '3:30'}
+                  {track?.durationFormatted || '3:30'}
                 </span>
                 {onRemoveFromQueue && (
                   <button

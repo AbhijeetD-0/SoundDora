@@ -1,9 +1,10 @@
 import { Track, MoodCategory, LyricsData, RadioResponse, HomeFeedResponse } from '../types';
+import { getApiUrl } from './apiConfig';
 
 export const api = {
   async getHome(): Promise<HomeFeedResponse> {
     try {
-      const res = await fetch('/api/home');
+      const res = await fetch(getApiUrl('/api/home'));
       if (!res.ok) throw new Error('Home feed fetch failed');
       return await res.json();
     } catch (err) {
@@ -17,18 +18,18 @@ export const api = {
             id: 'quick_picks',
             title: 'Quick Picks (India)',
             description: 'Hits tailored for you across Hindi, Bengali, Punjabi & English',
-            tracks: searchRes.tracks,
+            tracks: searchRes.tracks || [],
           },
         ],
-        quickPicks: searchRes.tracks,
-        allTracks: searchRes.tracks,
+        quickPicks: searchRes.tracks || [],
+        allTracks: searchRes.tracks || [],
       };
     }
   },
 
   async search(query: string, filter: 'all' | 'songs' | 'albums' | 'artists' | 'playlists' = 'all'): Promise<{ tracks: Track[]; suggestions: string[] }> {
     try {
-      const res = await fetch(`/api/search?q=${encodeURIComponent(query)}&filter=${filter}`);
+      const res = await fetch(getApiUrl(`/api/search?q=${encodeURIComponent(query)}&filter=${filter}`));
       if (!res.ok) throw new Error('Search failed');
       return await res.json();
     } catch (err) {
@@ -38,12 +39,12 @@ export const api = {
   },
 
   async getSuggestions(query: string): Promise<string[]> {
-    if (!query.trim()) return [];
+    if (!query || !query.trim()) return [];
     try {
-      const res = await fetch(`/api/suggestions?q=${encodeURIComponent(query)}`);
+      const res = await fetch(getApiUrl(`/api/suggestions?q=${encodeURIComponent(query.trim())}`));
       if (!res.ok) return [];
       const data = await res.json();
-      return data.suggestions || [];
+      return data?.suggestions || [];
     } catch {
       return [];
     }
@@ -51,14 +52,13 @@ export const api = {
 
   async getStreamUrl(videoId: string): Promise<{ streamUrl: string; quality: string }> {
     try {
-      const res = await fetch(`/api/stream/${encodeURIComponent(videoId)}`);
+      const res = await fetch(getApiUrl(`/api/stream/${encodeURIComponent(videoId)}`));
       if (!res.ok) throw new Error('Stream extraction failed');
       return await res.json();
     } catch (err) {
       console.warn('Stream fetch error:', err);
-      // Return stream proxy
       return {
-        streamUrl: `/api/stream/proxy/${encodeURIComponent(videoId)}`,
+        streamUrl: getApiUrl(`/api/stream/proxy/${encodeURIComponent(videoId)}`),
         quality: '320kbps High Quality',
       };
     }
@@ -70,7 +70,7 @@ export const api = {
       params.set('moodLock', moodLock ? 'true' : 'false');
       if (targetMood) params.set('targetMood', targetMood);
       
-      const res = await fetch(`/api/radio/${encodeURIComponent(videoId)}?${params.toString()}`);
+      const res = await fetch(getApiUrl(`/api/radio/${encodeURIComponent(videoId)}?${params.toString()}`));
       if (!res.ok) throw new Error('Radio fetch failed');
       return await res.json();
     } catch (err) {
@@ -102,7 +102,7 @@ export const api = {
       if (title) params.set('title', title);
       if (artist) params.set('artist', artist);
       const queryStr = params.toString() ? `?${params.toString()}` : '';
-      const res = await fetch(`/api/lyrics/${encodeURIComponent(videoId)}${queryStr}`);
+      const res = await fetch(getApiUrl(`/api/lyrics/${encodeURIComponent(videoId)}${queryStr}`));
       if (!res.ok) throw new Error('Lyrics fetch failed');
       return await res.json();
     } catch (err) {
@@ -117,7 +117,7 @@ export const api = {
 
   async getTrending(country: string = 'US'): Promise<{ country: string; tracks: Track[]; total: number }> {
     try {
-      const res = await fetch(`/api/trending?country=${encodeURIComponent(country)}`);
+      const res = await fetch(getApiUrl(`/api/trending?country=${encodeURIComponent(country)}`));
       if (!res.ok) throw new Error('Trending fetch failed');
       return await res.json();
     } catch (err) {
@@ -132,7 +132,7 @@ export const api = {
     featuredPlaylists: { id: string; title: string; description: string; cover: string; trackCount: number }[];
   }> {
     try {
-      const res = await fetch('/api/explore');
+      const res = await fetch(getApiUrl('/api/explore'));
       if (!res.ok) throw new Error('Explore fetch failed');
       return await res.json();
     } catch (err) {
@@ -141,3 +141,5 @@ export const api = {
     }
   },
 };
+
+export default api;

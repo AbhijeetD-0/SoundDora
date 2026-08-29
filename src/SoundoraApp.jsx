@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { YouTubePlayerEngine } from './components/YouTubePlayerEngine';
-import { UpNextQueue } from './components/UpNextQueue';
 import { SoundoraNowPlaying } from './components/SoundoraNowPlaying';
 import { searchService } from './services/searchService';
+import { getApiUrl } from './services/apiConfig';
 import {
   Play,
   Pause,
@@ -77,7 +77,6 @@ export const SoundoraApp = () => {
   const [isShuffle, setIsShuffle] = useState(false);
   const [isRepeat, setIsRepeat] = useState(false);
   const [isFullscreenPlayerOpen, setIsFullscreenPlayerOpen] = useState(false);
-  const [playerTab, setPlayerTab] = useState('upnext'); // 'upnext' | 'lyrics' | 'related'
 
   // Lyrics state
   const [lyrics, setLyrics] = useState({ lines: [], isSynced: true, plainText: '' });
@@ -93,7 +92,13 @@ export const SoundoraApp = () => {
   const [searchSuggestions, setSearchSuggestions] = useState([]);
   const [isListening, setIsListening] = useState(false);
   const [voiceError, setVoiceError] = useState('');
+  const [toastMessage, setToastMessage] = useState('');
   const recognitionRef = useRef(null);
+
+  const showToast = (msg) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(''), 2500);
+  };
 
   // ----------------------------------------------------
   // LOAD HOME FEED (INDIA & REGIONAL CURATION)
@@ -133,16 +138,16 @@ export const SoundoraApp = () => {
       }
 
       const [resSpeed, resQuick, resTrend, resSim] = await Promise.all([
-        searchService.search(querySpeedDial),
-        searchService.search(queryQuickPicks),
-        searchService.search(queryTrending),
-        searchService.search(querySimilar),
+        searchService.search(querySpeedDial).catch(() => ({ tracks: [] })),
+        searchService.search(queryQuickPicks).catch(() => ({ tracks: [] })),
+        searchService.search(queryTrending).catch(() => ({ tracks: [] })),
+        searchService.search(querySimilar).catch(() => ({ tracks: [] })),
       ]);
 
-      const speedList = (resSpeed.tracks || []).slice(0, 9);
-      const quickList = (resQuick.tracks || []).slice(0, 8);
-      const trendList = (resTrend.tracks || []).slice(0, 8);
-      const simList = (resSim.tracks || []).slice(0, 8);
+      const speedList = (resSpeed?.tracks || []).slice(0, 9);
+      const quickList = (resQuick?.tracks || []).slice(0, 8);
+      const trendList = (resTrend?.tracks || []).slice(0, 8);
+      const simList = (resSim?.tracks || []).slice(0, 8);
 
       setSpeedDialTracks(speedList);
       setQuickPicks(quickList);
@@ -152,7 +157,6 @@ export const SoundoraApp = () => {
       if (!currentTrack && quickList.length > 0) {
         const first = quickList[0];
         setCurrentTrack(first);
-        // Pre-populate queue
         const initialQueue = quickList.slice(1);
         setQueue(initialQueue);
       }
@@ -172,47 +176,58 @@ export const SoundoraApp = () => {
   // TRACK PLAYBACK & DYNAMIC QUEUE GENERATOR
   // ----------------------------------------------------
   const handlePlayTrack = (track, trackList = []) => {
+    if (!track) return;
     setCurrentTrack(track);
     setIsPlaying(true);
     setCurrentTime(0);
 
     // If an explicit trackList was provided, seed the queue with the rest of the list
-    if (trackList.length > 0) {
+    if (Array.isArray(trackList) && trackList.length > 0) {
       const remaining = trackList.filter(
-        (t) => (t.videoId || t.id) !== (track.videoId || track.id)
+        (t) => (t?.videoId || t?.id) !== (track?.videoId || track?.id)
       );
       setQueue(remaining);
     }
 
     // Immediately trigger YouTube Music Radio recommendation engine to populate "Up Next" queue
-    const trackVideoId = track.videoId || track.id;
-    searchService
-      .getRadioQueue(trackVideoId, true, selectedMood, track.title || '', track.artist || '')
-      .then((radio) => {
-        if (radio && radio.queue && radio.queue.length > 0) {
-          setQueue((prevQueue) => {
-            // If we already had songs from a list, append the fresh radio tracks seamlessly
-            const existingIds = new Set(prevQueue.map((q) => q.videoId || q.id));
-            const newUniqueRadioTracks = radio.queue.filter(
-              (rq) => !existingIds.has(rq.videoId || rq.id) && (rq.videoId || rq.id) !== trackVideoId
-            );
-            return prevQueue.length > 0 ? [...prevQueue, ...newUniqueRadioTracks] : radio.queue;
-          });
-        }
-      });
+    const trackVideoId = track?.videoId || track?.id;
+    if (trackVideoId) {
+      searchService
+        .getRadioQueue(trackVideoId, true, selectedMood, track?.title || '', track?.artist || '')
+        .then((radio) => {
+          if (radio && Array.isArray(radio.queue) && radio.queue.length > 0) {
+            setQueue((prevQueue) => {
+              const safePrev = Array.isArray(prevQueue) ? prevQueue : [];
+              const existingIds = new Set(safePrev.map((q) => q?.videoId || q?.id));
+              const newUniqueRadioTracks = radio.queue.filter(
+                (rq) =>
+                  rq &&
+                  !existingIds.has(rq?.videoId || rq?.id) &&
+                  (rq?.videoId || rq?.id) !== trackVideoId
+              );
+              return safePrev.length > 0 ? [...safePrev, ...newUniqueRadioTracks] : radio.queue;
+            });
+          }
+        })
+        .catch(() => {});
+    }
 
     // Fetch synced lyrics for this track
     fetchLyrics(track);
   };
 
   const fetchLyrics = async (track) => {
+    if (!track) return;
     setLoadingLyrics(true);
     try {
-      const id = track.videoId || track.id;
-      const res = await fetch(`/api/lyrics/${encodeURIComponent(id)}?title=${encodeURIComponent(track.title)}&artist=${encodeURIComponent(track.artist)}`);
+      const id = track?.videoId || track?.id;
+      if (!id) return;
+      const titleParam = encodeURIComponent(track?.title || '');
+      const artistParam = encodeURIComponent(track?.artist || '');
+      const res = await fetch(getApiUrl(`/api/lyrics/${encodeURIComponent(id)}?title=${titleParam}&artist=${artistParam}`));
       if (res.ok) {
         const data = await res.json();
-        setLyrics(data);
+        setLyrics(data || { lines: [], plainText: '' });
       }
     } catch (err) {
       console.warn('Lyrics fetch error:', err);
@@ -231,37 +246,43 @@ export const SoundoraApp = () => {
       return;
     }
 
-    if (queue.length > 0) {
-      const nextIndex = isShuffle ? Math.floor(Math.random() * queue.length) : 0;
-      const nextSong = queue[nextIndex];
-      const remainingQueue = queue.filter((_, idx) => idx !== nextIndex);
-      setCurrentTrack(nextSong);
-      setQueue(remainingQueue);
-      setIsPlaying(true);
-      fetchLyrics(nextSong);
+    const safeQueue = Array.isArray(queue) ? queue : [];
+    if (safeQueue.length > 0) {
+      const nextIndex = isShuffle ? Math.floor(Math.random() * safeQueue.length) : 0;
+      const nextSong = safeQueue[nextIndex];
+      const remainingQueue = safeQueue.filter((_, idx) => idx !== nextIndex);
+      if (nextSong) {
+        setCurrentTrack(nextSong);
+        setQueue(remainingQueue);
+        setIsPlaying(true);
+        fetchLyrics(nextSong);
+      }
     } else if (isAutoplayEnabled && currentTrack) {
       // Infinite radio autoplay
       searchService
         .getRadioQueue(
-          currentTrack.videoId || currentTrack.id,
+          currentTrack?.videoId || currentTrack?.id,
           true,
           selectedMood,
-          currentTrack.title || '',
-          currentTrack.artist || ''
+          currentTrack?.title || '',
+          currentTrack?.artist || ''
         )
         .then((radio) => {
-          if (radio && radio.queue && radio.queue.length > 0) {
+          if (radio && Array.isArray(radio.queue) && radio.queue.length > 0) {
             const nextSong = radio.queue[0];
-            setCurrentTrack(nextSong);
-            setQueue(radio.queue.slice(1));
-            setIsPlaying(true);
-            fetchLyrics(nextSong);
+            if (nextSong) {
+              setCurrentTrack(nextSong);
+              setQueue(radio.queue.slice(1));
+              setIsPlaying(true);
+              fetchLyrics(nextSong);
+            }
           }
-        });
+        })
+        .catch(() => {});
     }
   };
 
-  const handlePlayerError = (errorCode) => {
+  const handlePlayerError = () => {
     // Automatically skip restricted (150/101), deleted (100), or invalid (2/5) tracks immediately and silently
     handleTrackEnded();
   };
@@ -280,19 +301,13 @@ export const SoundoraApp = () => {
   };
 
   const handlePlayFromQueue = (track, index) => {
-    const remaining = queue.filter((_, idx) => idx !== index);
+    if (!track) return;
+    const safeQueue = Array.isArray(queue) ? queue : [];
+    const remaining = safeQueue.filter((_, idx) => idx !== index);
     setCurrentTrack(track);
     setQueue(remaining);
     setIsPlaying(true);
     fetchLyrics(track);
-  };
-
-  const handleRemoveFromQueue = (index) => {
-    setQueue((prev) => prev.filter((_, idx) => idx !== index));
-  };
-
-  const handleClearQueue = () => {
-    setQueue([]);
   };
 
   // ----------------------------------------------------
@@ -302,18 +317,21 @@ export const SoundoraApp = () => {
     if (!currentTrack) return;
     try {
       const radio = await searchService.getRadioQueue(
-        currentTrack.videoId || currentTrack.id,
+        currentTrack?.videoId || currentTrack?.id,
         true,
         selectedMood,
-        currentTrack.title || '',
-        currentTrack.artist || ''
+        currentTrack?.title || '',
+        currentTrack?.artist || ''
       );
-      if (radio && radio.queue && radio.queue.length > 0) {
+      if (radio && Array.isArray(radio.queue) && radio.queue.length > 0) {
         setQueue((prevQueue) => {
-          const existingIds = new Set(prevQueue.map((q) => q.videoId || q.id));
-          existingIds.add(currentTrack.videoId || currentTrack.id);
-          const newTracks = radio.queue.filter((rq) => !existingIds.has(rq.videoId || rq.id));
-          return [...prevQueue, ...newTracks];
+          const safePrev = Array.isArray(prevQueue) ? prevQueue : [];
+          const existingIds = new Set(safePrev.map((q) => q?.videoId || q?.id));
+          existingIds.add(currentTrack?.videoId || currentTrack?.id);
+          const newTracks = radio.queue.filter(
+            (rq) => rq && !existingIds.has(rq?.videoId || rq?.id)
+          );
+          return [...safePrev, ...newTracks];
         });
       }
     } catch (e) {
@@ -323,19 +341,23 @@ export const SoundoraApp = () => {
 
   // Dynamic queue replenishment: when the queue reaches the last 3 tracks, fetch the next batch
   useEffect(() => {
-    if (isAutoplayEnabled && currentTrack && queue.length <= 3) {
+    if (isAutoplayEnabled && currentTrack && Array.isArray(queue) && queue.length <= 3) {
       handleFetchMoreQueue();
     }
   }, [queue.length, isAutoplayEnabled, currentTrack]);
 
   const toggleLike = (track) => {
-    const id = track.videoId || track.id;
+    if (!track) return;
+    const id = track?.videoId || track?.id;
+    if (!id) return;
     setLikedTrackIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) {
         next.delete(id);
+        showToast('Removed from Liked Music');
       } else {
         next.add(id);
+        showToast('Added to Liked Music');
       }
       return next;
     });
@@ -347,7 +369,9 @@ export const SoundoraApp = () => {
   const startVoiceSearch = () => {
     setVoiceError('');
     const SpeechRecognition =
-      window.SpeechRecognition || window.webkitSpeechRecognition;
+      typeof window !== 'undefined'
+        ? window.SpeechRecognition || window.webkitSpeechRecognition
+        : null;
 
     if (!SpeechRecognition) {
       setVoiceError('Voice search is not supported in this browser. Please type your search.');
@@ -365,7 +389,7 @@ export const SoundoraApp = () => {
       recognitionRef.current = recognition;
       recognition.continuous = false;
       recognition.interimResults = false;
-      recognition.lang = 'en-IN'; // defaults to Indian English with multilingual recognition (Hindi/Bengali/Punjabi)
+      recognition.lang = 'en-IN'; // defaults to Indian English with multilingual recognition
 
       recognition.onstart = () => {
         setIsListening(true);
@@ -373,7 +397,7 @@ export const SoundoraApp = () => {
       };
 
       recognition.onresult = (event) => {
-        const transcript = event.results[0][0].transcript;
+        const transcript = event?.results?.[0]?.[0]?.transcript;
         if (transcript) {
           setSearchQuery(transcript);
           executeSearch(transcript, searchFilter);
@@ -382,11 +406,10 @@ export const SoundoraApp = () => {
       };
 
       recognition.onerror = (event) => {
-        console.warn('Speech recognition error:', event.error);
-        if (event.error === 'not-allowed') {
+        if (event?.error === 'not-allowed') {
           setVoiceError('Microphone permission denied. Please allow microphone access in settings.');
-        } else if (event.error !== 'no-speech') {
-          setVoiceError(`Voice input error: ${event.error}`);
+        } else if (event?.error !== 'no-speech') {
+          setVoiceError(`Voice input: ${event?.error || 'error'}`);
         }
         setIsListening(false);
       };
@@ -410,9 +433,9 @@ export const SoundoraApp = () => {
     setIsSearching(true);
     try {
       const res = await searchService.search(trimmed, filter);
-      setSearchResults(res.tracks || []);
+      setSearchResults(res?.tracks || []);
       const sugg = await searchService.getSuggestions(trimmed);
-      setSearchSuggestions(sugg);
+      setSearchSuggestions(sugg || []);
     } catch (err) {
       console.warn('Search error:', err);
     } finally {
@@ -436,14 +459,15 @@ export const SoundoraApp = () => {
 
   // Filtered search results by category
   const topResult = searchResults.length > 0 ? searchResults[0] : null;
-  const categorizedSongs = searchResults.filter((_, i) => i > 0 || searchFilter === 'songs');
   const categorizedArtists = Array.from(
-    new Set(searchResults.map((t) => t.artist))
+    new Set((searchResults || []).map((t) => t?.artist).filter(Boolean))
   ).map((artistName) => {
-    const track = searchResults.find((t) => t.artist === artistName);
+    const track = (searchResults || []).find((t) => t?.artist === artistName);
     return {
       artist: artistName,
-      thumbnail: track?.thumbnail || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=200&q=80',
+      thumbnail:
+        track?.thumbnail ||
+        'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=200&q=80',
     };
   });
 
@@ -486,7 +510,7 @@ export const SoundoraApp = () => {
           {/* Right Action Icons: Cast, Notification, Avatar */}
           <div className="flex items-center gap-3">
             <button
-              onClick={() => alert('Cast is ready to connect with nearby Chromecast or Smart Speakers.')}
+              onClick={() => showToast('Cast is ready to connect with nearby speakers.')}
               className="p-1.5 text-white/90 hover:text-white rounded-full hover:bg-white/10 transition-colors"
               title="Connect Device (Cast)"
             >
@@ -494,6 +518,7 @@ export const SoundoraApp = () => {
             </button>
 
             <button
+              onClick={() => showToast('No new notifications')}
               className="relative p-1.5 text-white/90 hover:text-white rounded-full hover:bg-white/10 transition-colors"
               title="Notifications"
             >
@@ -545,25 +570,32 @@ export const SoundoraApp = () => {
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#AAAAAA]">
                   START RADIO FROM A SONG
                 </span>
-                <span className="text-xs text-[#888888] font-mono">{speedDialTracks.length} tracks</span>
+                <span className="text-xs text-[#888888] font-mono">
+                  {speedDialTracks.length} tracks
+                </span>
               </div>
               <h2 className="text-xl font-bold tracking-tight text-white mb-3">Speed dial</h2>
 
               <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
-                {speedDialTracks.slice(0, 9).map((track) => {
+                {(speedDialTracks || []).slice(0, 9).map((track) => {
                   const isCurrent =
-                    (currentTrack?.videoId || currentTrack?.id) === (track.videoId || track.id);
+                    (currentTrack?.videoId || currentTrack?.id) === (track?.videoId || track?.id);
                   return (
                     <div
-                      key={track.videoId || track.id}
+                      key={track?.videoId || track?.id}
                       onClick={() => handlePlayTrack(track, speedDialTracks)}
                       className="group relative flex flex-col bg-[#212121] rounded-xl p-2 cursor-pointer hover:bg-[#2A2A2A] transition-all border border-white/5"
                     >
                       <div className="relative aspect-square w-full rounded-lg overflow-hidden mb-1.5 bg-[#121212]">
                         <img
-                          src={track.thumbnailLarge || track.thumbnail}
-                          alt={track.title}
+                          src={
+                            track?.thumbnailLarge ||
+                            track?.thumbnail ||
+                            'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=400&q=80'
+                          }
+                          alt={track?.title || 'Track'}
                           className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          loading="lazy"
                         />
                         {isCurrent && isPlaying ? (
                           <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
@@ -586,9 +618,11 @@ export const SoundoraApp = () => {
                           isCurrent ? 'text-[#FF0000]' : 'text-white'
                         }`}
                       >
-                        {track.title}
+                        {track?.title || 'Unknown Song'}
                       </p>
-                      <p className="truncate text-[10px] text-[#AAAAAA]">{track.artist}</p>
+                      <p className="truncate text-[10px] text-[#AAAAAA]">
+                        {track?.artist || 'YouTube Music'}
+                      </p>
                     </div>
                   );
                 })}
@@ -618,23 +652,32 @@ export const SoundoraApp = () => {
               </div>
 
               <div className="space-y-1.5">
-                {quickPicks.slice(0, 4).map((track, idx) => {
+                {(quickPicks || []).slice(0, 4).map((track, idx) => {
                   const isCurrent =
-                    (currentTrack?.videoId || currentTrack?.id) === (track.videoId || track.id);
-                  const viewCounts = ['2.6 crore plays', '4.8M plays', '1.2 crore plays', '8.9M plays'];
+                    (currentTrack?.videoId || currentTrack?.id) === (track?.videoId || track?.id);
+                  const viewCounts = [
+                    '2.6 crore plays',
+                    '4.8M plays',
+                    '1.2 crore plays',
+                    '8.9M plays',
+                  ];
                   const playStat = viewCounts[idx % viewCounts.length];
                   return (
                     <div
-                      key={track.videoId || track.id}
+                      key={track?.videoId || track?.id || idx}
                       onClick={() => handlePlayTrack(track, quickPicks)}
                       className="group flex items-center justify-between p-2 rounded-xl hover:bg-[#212121] cursor-pointer transition-colors"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="relative h-12 w-12 rounded-lg overflow-hidden flex-shrink-0 bg-[#212121]">
                           <img
-                            src={track.thumbnail}
-                            alt={track.title}
+                            src={
+                              track?.thumbnail ||
+                              'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=200&q=80'
+                            }
+                            alt={track?.title || 'Track'}
                             className="h-full w-full object-cover"
+                            loading="lazy"
                           />
                           {isCurrent && isPlaying && (
                             <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
@@ -649,10 +692,10 @@ export const SoundoraApp = () => {
                               isCurrent ? 'text-[#FF0000]' : 'text-white'
                             }`}
                           >
-                            {track.title}
+                            {track?.title || 'Song'}
                           </p>
                           <p className="truncate text-xs text-[#AAAAAA]">
-                            {track.artist} &bull; {playStat}
+                            {track?.artist || 'Artist'} &bull; {playStat}
                           </p>
                         </div>
                       </div>
@@ -668,13 +711,16 @@ export const SoundoraApp = () => {
                         >
                           <Heart
                             className={`h-4 w-4 ${
-                              likedTrackIds.has(track.videoId || track.id)
+                              likedTrackIds.has(track?.videoId || track?.id)
                                 ? 'fill-[#FF0000] text-[#FF0000]'
                                 : ''
                             }`}
                           />
                         </button>
-                        <button className="p-2 text-[#AAAAAA] hover:text-white">
+                        <button
+                          onClick={() => showToast(`${track?.title} options`)}
+                          className="p-2 text-[#AAAAAA] hover:text-white"
+                        >
                           <MoreVertical className="h-4 w-4" />
                         </button>
                       </div>
@@ -698,27 +744,32 @@ export const SoundoraApp = () => {
               </div>
 
               <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-none">
-                {trendingPlaylists.map((track, i) => (
+                {(trendingPlaylists || []).map((track, i) => (
                   <div
-                    key={track.videoId || track.id || i}
+                    key={track?.videoId || track?.id || i}
                     onClick={() => handlePlayTrack(track, trendingPlaylists)}
                     className="flex-shrink-0 w-36 sm:w-40 group cursor-pointer"
                   >
                     <div className="relative aspect-square w-full rounded-2xl overflow-hidden mb-2 bg-[#212121]">
                       <img
-                        src={track.thumbnailLarge || track.thumbnail}
-                        alt={track.title}
+                        src={
+                          track?.thumbnailLarge ||
+                          track?.thumbnail ||
+                          'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=400&q=80'
+                        }
+                        alt={track?.title || 'Playlist'}
                         className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        loading="lazy"
                       />
-                      <div className="absolute bottom-2 left-2 bg-black/75 backdrop-blur-md px-2 py-0.5 rounded-md text-[10px] text-white">
+                      <div className="absolute bottom-2 left-2 bg-black/75 backdrop-blur-md px-2 py-0.5 rounded-md text-[10px] text-white font-medium">
                         Playlist
                       </div>
                     </div>
                     <p className="truncate text-xs font-bold text-white group-hover:text-[#FF0000] transition-colors">
-                      {track.title}
+                      {track?.title || 'Trending Mix'}
                     </p>
                     <p className="truncate text-[11px] text-[#AAAAAA]">
-                      Soundora &bull; {track.artist}
+                      Soundora &bull; {track?.artist || 'Featured'}
                     </p>
                   </div>
                 ))}
@@ -739,23 +790,30 @@ export const SoundoraApp = () => {
               </div>
 
               <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-none">
-                {similarTracks.map((track, i) => (
+                {(similarTracks || []).map((track, i) => (
                   <div
-                    key={track.videoId || track.id || i}
+                    key={track?.videoId || track?.id || i}
                     onClick={() => handlePlayTrack(track, similarTracks)}
                     className="flex-shrink-0 w-36 group cursor-pointer"
                   >
                     <div className="relative aspect-square w-full rounded-2xl overflow-hidden mb-2 bg-[#212121]">
                       <img
-                        src={track.thumbnailLarge || track.thumbnail}
-                        alt={track.title}
+                        src={
+                          track?.thumbnailLarge ||
+                          track?.thumbnail ||
+                          'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=400&q=80'
+                        }
+                        alt={track?.title || 'Track'}
                         className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        loading="lazy"
                       />
                     </div>
                     <p className="truncate text-xs font-bold text-white group-hover:text-[#FF0000] transition-colors">
-                      {track.title}
+                      {track?.title || 'Song'}
                     </p>
-                    <p className="truncate text-[11px] text-[#AAAAAA]">{track.artist}</p>
+                    <p className="truncate text-[11px] text-[#AAAAAA]">
+                      {track?.artist || 'Artist'}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -779,20 +837,29 @@ export const SoundoraApp = () => {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {speedDialTracks.map((track) => (
+              {(speedDialTracks || []).map((track) => (
                 <div
-                  key={track.videoId || track.id}
+                  key={track?.videoId || track?.id}
                   onClick={() => handlePlayTrack(track, speedDialTracks)}
                   className="relative aspect-[9/16] rounded-2xl overflow-hidden bg-[#1E1E1E] cursor-pointer group shadow-xl border border-white/5"
                 >
                   <img
-                    src={track.thumbnailLarge || track.thumbnail}
-                    alt={track.title}
+                    src={
+                      track?.thumbnailLarge ||
+                      track?.thumbnail ||
+                      'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=400&q=80'
+                    }
+                    alt={track?.title || 'Sample'}
                     className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    loading="lazy"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent p-3 flex flex-col justify-end">
-                    <p className="text-xs font-bold text-white line-clamp-1">{track.title}</p>
-                    <p className="text-[10px] text-[#AAAAAA] line-clamp-1">{track.artist}</p>
+                    <p className="text-xs font-bold text-white line-clamp-1">
+                      {track?.title || 'Track'}
+                    </p>
+                    <p className="text-[10px] text-[#AAAAAA] line-clamp-1">
+                      {track?.artist || 'Artist'}
+                    </p>
                     <div className="mt-2 flex items-center justify-between">
                       <span className="text-[10px] bg-[#FF0000] px-2.5 py-1 rounded-full text-white font-bold flex items-center gap-1 shadow">
                         <Play className="h-2.5 w-2.5 fill-white" />
@@ -906,13 +973,17 @@ export const SoundoraApp = () => {
               </div>
             ) : searchResults.length > 0 ? (
               <div className="space-y-4">
-                {/* 1. TOP RESULT HIGHLIGHT (If filter is 'all') */}
+                {/* 1. TOP RESULT HIGHLIGHT */}
                 {topResult && searchFilter === 'all' && (
                   <div className="p-3.5 bg-gradient-to-r from-[#202020] to-[#161616] rounded-2xl border border-white/10 flex items-center justify-between">
                     <div className="flex items-center gap-3.5 min-w-0">
                       <img
-                        src={topResult.thumbnailLarge || topResult.thumbnail}
-                        alt={topResult.title}
+                        src={
+                          topResult?.thumbnailLarge ||
+                          topResult?.thumbnail ||
+                          'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=200&q=80'
+                        }
+                        alt={topResult?.title || 'Top Result'}
                         className="h-16 w-16 rounded-xl object-cover flex-shrink-0 shadow-lg"
                       />
                       <div className="min-w-0">
@@ -920,10 +991,10 @@ export const SoundoraApp = () => {
                           Top Result
                         </span>
                         <h3 className="text-sm font-bold text-white truncate mt-0.5">
-                          {topResult.title}
+                          {topResult?.title}
                         </h3>
                         <p className="text-xs text-[#AAAAAA] truncate">
-                          Song &bull; {topResult.artist} &bull; {topResult.durationFormatted}
+                          Song &bull; {topResult?.artist} &bull; {topResult?.durationFormatted}
                         </p>
                       </div>
                     </div>
@@ -937,7 +1008,7 @@ export const SoundoraApp = () => {
                   </div>
                 )}
 
-                {/* 2. ARTISTS CAROUSEL (If filter is 'all' or 'artists') */}
+                {/* 2. ARTISTS CAROUSEL */}
                 {(searchFilter === 'all' || searchFilter === 'artists') &&
                   categorizedArtists.length > 0 && (
                     <div>
@@ -977,36 +1048,43 @@ export const SoundoraApp = () => {
                     Songs
                   </h4>
                   <div className="space-y-1.5">
-                    {searchResults.map((track) => (
+                    {(searchResults || []).map((track) => (
                       <div
-                        key={track.videoId || track.id}
+                        key={track?.videoId || track?.id}
                         onClick={() => handlePlayTrack(track, searchResults)}
                         className="flex items-center justify-between p-2 rounded-xl hover:bg-white/10 cursor-pointer transition-colors group"
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <img
-                            src={track.thumbnail}
-                            alt={track.title}
+                            src={
+                              track?.thumbnail ||
+                              'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=200&q=80'
+                            }
+                            alt={track?.title || 'Song'}
                             className="h-12 w-12 rounded-lg object-cover flex-shrink-0 bg-[#212121]"
+                            loading="lazy"
                           />
                           <div className="min-w-0">
                             <p className="truncate text-sm font-semibold text-white group-hover:text-[#FF1744] transition-colors">
-                              {track.title}
+                              {track?.title}
                             </p>
                             <p className="truncate text-xs text-[#AAAAAA]">
-                              {track.artist} &bull; {track.durationFormatted}
+                              {track?.artist} &bull; {track?.durationFormatted || '3:30'}
                             </p>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
+                        <div
+                          className="flex items-center gap-2 flex-shrink-0"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <button
                             onClick={() => toggleLike(track)}
                             className="p-2 text-[#AAAAAA] hover:text-[#FF0000]"
                           >
                             <Heart
                               className={`h-4 w-4 ${
-                                likedTrackIds.has(track.videoId || track.id)
+                                likedTrackIds.has(track?.videoId || track?.id)
                                   ? 'fill-[#FF0000] text-[#FF0000]'
                                   : ''
                               }`}
@@ -1082,22 +1160,26 @@ export const SoundoraApp = () => {
 
             <h3 className="text-sm font-bold text-white pt-3">Recently Played</h3>
             <div className="space-y-1.5">
-              {quickPicks.slice(0, 5).map((track) => (
+              {(quickPicks || []).slice(0, 5).map((track) => (
                 <div
-                  key={track.videoId || track.id}
+                  key={track?.videoId || track?.id}
                   onClick={() => handlePlayTrack(track, quickPicks)}
                   className="flex items-center gap-3 p-2 rounded-xl hover:bg-white/10 cursor-pointer group"
                 >
                   <img
-                    src={track.thumbnail}
-                    alt={track.title}
+                    src={
+                      track?.thumbnail ||
+                      'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=200&q=80'
+                    }
+                    alt={track?.title || 'Recent Track'}
                     className="h-10 w-10 rounded-lg object-cover bg-[#242424]"
+                    loading="lazy"
                   />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-semibold text-white group-hover:text-[#FF1744] transition-colors">
-                      {track.title}
+                      {track?.title}
                     </p>
-                    <p className="truncate text-[11px] text-[#AAAAAA]">{track.artist}</p>
+                    <p className="truncate text-[11px] text-[#AAAAAA]">{track?.artist}</p>
                   </div>
                   <Play className="h-3.5 w-3.5 text-[#AAAAAA] group-hover:text-white" />
                 </div>
@@ -1130,13 +1212,20 @@ export const SoundoraApp = () => {
             <div className="flex items-center justify-between gap-3 pt-0.5">
               <div className="flex items-center gap-2.5 min-w-0">
                 <img
-                  src={currentTrack.thumbnail}
-                  alt={currentTrack.title}
+                  src={
+                    currentTrack?.thumbnail ||
+                    'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=200&q=80'
+                  }
+                  alt={currentTrack?.title || 'Playing track'}
                   className="h-10 w-10 rounded-lg object-cover flex-shrink-0 bg-black"
                 />
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-bold text-white">{currentTrack.title}</p>
-                  <p className="truncate text-[10px] text-[#AAAAAA]">{currentTrack.artist}</p>
+                  <p className="truncate text-xs font-bold text-white">
+                    {currentTrack?.title || 'Unknown Title'}
+                  </p>
+                  <p className="truncate text-[10px] text-[#AAAAAA]">
+                    {currentTrack?.artist || 'Unknown Artist'}
+                  </p>
                 </div>
               </div>
 
@@ -1145,9 +1234,7 @@ export const SoundoraApp = () => {
                 onClick={(e) => e.stopPropagation()}
               >
                 <button
-                  onClick={() =>
-                    alert('Cast is ready to connect with nearby Chromecast or Smart Speakers.')
-                  }
+                  onClick={() => showToast('Cast is ready to connect')}
                   className="p-2 text-white/80 hover:text-white"
                   title="Cast"
                 >
@@ -1250,6 +1337,14 @@ export const SoundoraApp = () => {
           })}
         </div>
       </nav>
+
+      {/* Persistent Toast Notification */}
+      {toastMessage && (
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 bg-white text-black px-4 py-2 rounded-full text-xs font-bold shadow-2xl flex items-center gap-2 animate-in fade-in duration-150">
+          <Check className="h-3.5 w-3.5 text-green-600" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
     </div>
   );
 };
